@@ -430,21 +430,57 @@
   /* ================= Récupérer mon travail (PDF) ================= */
   var pdfBtn = document.querySelector("[data-action=pdf]");
   var modal = document.querySelector(".modal");
+  /* Classe déduite de l'adresse de la page (ex. …/bac-pro/premiere/1ctrm/… → P-CTRM) */
+  function classeDePage() {
+    var seg = location.pathname.split("/").map(function (x) { return decodeURIComponent(x).toLowerCase(); });
+    var i = seg.indexOf("bac-pro");
+    if (i >= 0 && seg[i + 2]) {
+      var niv = { seconde: "S", premiere: "P", terminale: "T" }[seg[i + 1]];
+      if (niv) return niv + "-" + seg[i + 2].replace(/^[0-9]+/, "").toUpperCase();
+    }
+    i = seg.indexOf("cap"); if (i >= 0 && seg[i + 1] && seg[i + 1].indexOf(".html") < 0) return "CAP-" + seg[i + 1].toUpperCase();
+    i = seg.indexOf("bts"); if (i >= 0 && seg[i + 1] && seg[i + 1].indexOf(".html") < 0) return "BTS-" + seg[i + 1].toUpperCase();
+    return "";
+  }
   if (pdfBtn && modal) {
-    var input = modal.querySelector("input"), err = modal.querySelector(".err");
+    var form = modal.querySelector("form");
+    form.innerHTML =
+      '<h2 id="mt">Récupérer mon travail</h2>' +
+      '<p>Ces informations seront écrites en haut du PDF et dans le nom du fichier. Ton nom complet n\'est jamais demandé.</p>' +
+      '<label for="f-num">Ton numéro (dans la liste de la classe)</label>' +
+      '<input id="f-num" inputmode="numeric" autocomplete="off" maxlength="2" placeholder="Ex. 7">' +
+      '<label for="f-nom" style="margin-top:10px">Les 2 premières lettres de ton nom</label>' +
+      '<input id="f-nom" autocomplete="off" maxlength="2" placeholder="Ex. RO" style="text-transform:uppercase">' +
+      '<label for="f-pre" style="margin-top:10px">Les 2 premières lettres de ton prénom</label>' +
+      '<input id="f-pre" autocomplete="off" maxlength="2" placeholder="Ex. FL" style="text-transform:uppercase">' +
+      '<label for="f-cla" style="margin-top:10px">Ta classe</label>' +
+      '<input id="f-cla" autocomplete="off" placeholder="Ex. P-CTRM" style="text-transform:uppercase">' +
+      '<div class="err" role="alert"></div>' +
+      '<div class="modal-actions"><button type="button" class="btn ghost" data-cancel>Annuler</button><button type="submit" class="btn primary">Créer le PDF</button></div>';
+    var fNum = form.querySelector("#f-num"), fNom = form.querySelector("#f-nom"), fPre = form.querySelector("#f-pre"), fCla = form.querySelector("#f-cla"), err = form.querySelector(".err");
+    var classePage = classeDePage();
+    if (classePage) { fCla.value = classePage; fCla.readOnly = true; fCla.style.background = "#F1F3F5"; }
+    function lettres(v) { return v.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^A-Za-z]/g, "").toUpperCase(); }
     pdfBtn.addEventListener("click", function () {
-      input.value = load("msc:code") || "";
+      var saved = {}; try { saved = JSON.parse(load("msc:eleve") || "{}"); } catch (x) {}
+      fNum.value = saved.num || ""; fNom.value = saved.nom || ""; fPre.value = saved.pre || "";
+      if (!classePage) fCla.value = saved.cla || "";
       err.textContent = "";
-      modal.classList.add("open"); input.focus();
+      modal.classList.add("open"); fNum.focus();
     });
     modal.querySelector("[data-cancel]").addEventListener("click", function () { modal.classList.remove("open"); pdfBtn.focus(); });
-    modal.querySelector("form").addEventListener("submit", function (e) {
+    form.addEventListener("submit", function (e) {
       e.preventDefault();
-      var code = input.value.trim().replace(/\s+/g, " ");
-      if (!code) { err.textContent = "Écris ton nom et ton prénom."; input.focus(); return; }
-      store("msc:code", code);
+      var n = parseInt(fNum.value, 10), nom = lettres(fNom.value), pre = lettres(fPre.value);
+      var cla = (classePage || fCla.value.trim().toUpperCase().replace(/[^A-Z0-9-]+/g, "-")).replace(/^-+|-+$/g, "");
+      if (!(n >= 1 && n <= 99) || String(n) !== fNum.value.trim().replace(/^0+(?=\d)/, "")) { err.textContent = "Écris ton numéro (un nombre, par exemple 7)."; fNum.focus(); return; }
+      if (nom.length !== 2) { err.textContent = "Écris exactement 2 lettres pour ton nom."; fNom.focus(); return; }
+      if (pre.length !== 2) { err.textContent = "Écris exactement 2 lettres pour ton prénom."; fPre.focus(); return; }
+      if (!cla) { err.textContent = "Écris ta classe."; fCla.focus(); return; }
+      var num = (n < 10 ? "0" : "") + n;
+      store("msc:eleve", JSON.stringify({ num: String(n), nom: nom, pre: pre, cla: cla }));
       modal.classList.remove("open");
-      makePdf(code);
+      makePdf({ header: "Élève n° " + num + "  —  " + nom + " " + pre + "  —  " + cla, file: cla + "_" + num + "_" + nom + "_" + pre });
     });
   }
 
@@ -519,11 +555,11 @@
           part.getContext("2d").drawImage(r.canvas, 0, s[0], r.canvas.width, h, 0, 0, r.canvas.width, h);
           pdf.addImage(part.toDataURL("image/jpeg", 0.92), "JPEG", mx, mTop, usableW, h / pxPerMm);
           pdf.setFontSize(9); pdf.setTextColor(90);
-          pdf.text("Élève : " + code + "   —   " + title + "   —   " + date, mx, 10);
+          pdf.text(code.header + "   —   " + title + "   —   " + date, mx, 10);
           pdf.text("Page " + (idx + 1) + " / " + slices.length, pageW - mx, pageH - 7, { align: "right" });
         });
         restore();
-        var fileBase = code.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z0-9-]+/g, "_").replace(/^_+|_+$/g, "") || "eleve";
+        var fileBase = code.file;
         pdf.save(fileBase + "_" + slug + ".pdf");
         pdfBtn.removeAttribute("aria-disabled"); pdfBtn.innerHTML = label;
         markSaved("✓ PDF créé : " + fileBase + "_" + slug + ".pdf");
