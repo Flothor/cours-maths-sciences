@@ -99,6 +99,7 @@
   }
   document.addEventListener("click", function (e) {
     var cell = e.target.closest ? e.target.closest("table.stab td.sg, table.stab td.z") : null;
+    if (cell && cell.closest(".ans-off")) return;
     if (cell) {
       var cyc = CYCLE[cell.className], cur = cell.getAttribute("data-v") || "";
       var nv = cyc[(cyc.indexOf(cur) + 1) % cyc.length];
@@ -107,6 +108,7 @@
       return;
     }
     var b = e.target.closest ? e.target.closest(".stab-ctl button[data-st]") : null;
+    if (b && b.closest(".ans-off")) return;
     if (b) {
       var wrapc = b.closest(".stab-box"); var t = wrapc && wrapc.querySelector("table.stab");
       if (t) { stabResize(t, parseInt(b.getAttribute("data-st"), 10)); var h = wrapc.closest(".ans, .stab-host"); if (h && h._changed) h._changed(); }
@@ -350,8 +352,149 @@
 
   var clearBtn = document.querySelector("[data-action=clear]");
   if (clearBtn) clearBtn.addEventListener("click", function () {
+    if (window.__eval && document.body.classList.contains("eval-on")) return;
     if (window.confirm("Effacer toutes tes réponses de cette page ?")) { answers.forEach(function (a) { a._clear(); }); markSaved("Réponses effacées"); }
   });
+
+  /* ================= Mode évaluation ================= */
+  var EV = null; // état de l'évaluation en cours (null = mode normal)
+  var EVKEY = KEY + "__eval";
+  var docArticle = document.querySelector("article.doc");
+  if (docArticle && answers.length) setupEval();
+
+  function setupEval() {
+    try { EV = JSON.parse(load(EVKEY) || "null"); } catch (x) { EV = null; }
+    if (EV && Date.now() - EV.start > 12 * 3600e3) { EV = null; store(EVKEY, null); }
+    // numéro d'exercice de chaque zone de réponse (d'après les titres « Exercice 3 », « Exercice d'entrée »…)
+    var cur = "E", exos = []; // avant le 1er « Exercice n » : mise en route / exercice d'entrée = E
+    var walker = document.createTreeWalker(docArticle, NodeFilter.SHOW_ELEMENT);
+    for (var n = walker.currentNode; n; n = walker.nextNode()) {
+      if (/^H[1-4]$/.test(n.tagName)) {
+        var tx = n.textContent.replace(/\s+/g, " ").trim(), m = tx.match(/^Exercice\s+(\d+)/i);
+        if (m) cur = m[1]; else if (/^Exercice d.entr/i.test(tx)) cur = "E";
+        if ((m || /^Exercice d.entr/i.test(tx)) && exos.indexOf(cur) < 0) exos.push(cur);
+      } else if (n.classList && (n.classList.contains("ans") || n.classList.contains("stab-host")) && !n.closest(".ans .ans")) { n._exo = cur; if (exos.indexOf(cur) < 0) exos.push(cur); }
+    }
+    var bar = el("div", "eval-bar");
+    docArticle.parentNode.insertBefore(bar, docArticle);
+    var dlg = el("div", "modal"); dlg.setAttribute("role", "dialog"); dlg.setAttribute("aria-modal", "true");
+    var box = el("div", "modal-box"); dlg.appendChild(box); document.body.appendChild(dlg);
+    function closeDlg() { dlg.classList.remove("open"); }
+    function openDlg(html, onOk, okLabel, cancel) {
+      box.innerHTML = html + '<div class="err" role="alert"></div><div class="modal-actions">' + (cancel ? '<button type="button" class="btn ghost" data-x>Annuler</button>' : "") + '<button type="button" class="btn primary" data-ok>' + (okLabel || "OK") + "</button></div>";
+      dlg.classList.add("open");
+      var bx = box.querySelector("[data-x]"); if (bx) bx.onclick = closeDlg;
+      box.querySelector("[data-ok]").onclick = function () { if (!onOk || onOk(box) !== false) closeDlg(); };
+      var inp = box.querySelector("input"); if (inp) { inp.focus(); inp.onkeydown = function (e) { if (e.key === "Enter") box.querySelector("[data-ok]").click(); }; }
+    }
+    function exoLabel(list) { return list === "TOUT" ? "toute la fiche" : (list.length > 1 ? "exos " : "exo ") + list.map(function (x) { return x === "E" ? "E (mise en route / entrée)" : x; }).join(", "); }
+    function fmt(ms) { var t = Math.max(0, Math.round(ms / 1000)); var mm = Math.floor(t / 60), ss = t % 60; return mm + ":" + (ss < 10 ? "0" : "") + ss; }
+    function dur(ms) { var t = Math.round(ms / 1000); return t < 60 ? t + " s" : Math.floor(t / 60) + " min " + (t % 60 ? (t % 60) + " s" : ""); }
+    function saveEv() { store(EVKEY, EV ? JSON.stringify(EV) : null); }
+    function inScope(a) { return EV && (EV.exos === "TOUT" || EV.exos.indexOf(a._exo) >= 0); }
+    function active() { return EV && !EV.ended; }
+
+    function apply() {
+      answers.forEach(function (a) {
+        var on = !EV || (active() && inScope(a));
+        a.classList.toggle("ans-off", !on);
+        a.querySelectorAll(".ed").forEach(function (e) { e.setAttribute("contenteditable", on ? "true" : "false"); });
+        a.querySelectorAll("td.xv").forEach(function (c) { c.setAttribute("contenteditable", on ? "true" : "false"); });
+      });
+      body.classList.toggle("eval-on", !!EV);
+      if (clearBtn) clearBtn.setAttribute("aria-disabled", EV ? "true" : "false");
+      render();
+    }
+    function render() {
+      if (!EV) {
+        bar.className = "eval-bar";
+        bar.innerHTML = '<button type="button" class="btn ghost eval-start">Mode évaluation</button><span>Seulement si ton professeur te donne un code au tableau.</span>';
+        bar.querySelector(".eval-start").onclick = askCode;
+        return;
+      }
+      var used = (EV.ended || Date.now()) - EV.start, left = EV.dur * 60000 - used;
+      var nb = EV.exits.length;
+      if (active()) {
+        bar.className = "eval-bar on" + (left < 5 * 60000 ? " late" : "");
+        bar.innerHTML = '<strong>Mode évaluation</strong><span>' + exoLabel(EV.exos) + '</span><span class="ev-time">⏱ ' + fmt(left) + '</span><span>Sorties de page : ' + nb + ' / 1 autorisée</span><button type="button" class="btn ghost ev-end">Terminer</button>';
+        bar.querySelector(".ev-end").onclick = function () {
+          openDlg("<h2>Terminer l'évaluation ?</h2><p>Tu ne pourras plus modifier tes réponses. Ensuite, récupère ton PDF et dépose-le.</p>", function () { finish("terminée par l'élève"); }, "Terminer", true);
+        };
+      } else {
+        bar.className = "eval-bar done" + (EV.locked ? " locked" : "");
+        bar.innerHTML = '<strong>' + (EV.locked ? "Copie verrouillée" : "Évaluation terminée") + '</strong><span>' + (EV.locked ? "tu as quitté la page " + nb + " fois" : EV.reason) + '</span><span>Récupère ton PDF puis dépose-le.</span>' + (EV.pdf ? '<button type="button" class="btn ghost ev-quit">Revenir au mode normal</button>' : "");
+        var q = bar.querySelector(".ev-quit");
+        if (q) q.onclick = function () { openDlg("<h2>Revenir au mode normal ?</h2><p>Ton PDF d'évaluation est déjà créé. La page redevient modifiable, sans timer.</p>", function () { EV = null; saveEv(); apply(); }, "Oui", true); };
+      }
+    }
+    function askCode() {
+      openDlg('<h2>Mode évaluation</h2><p>Écris le code donné par ton professeur, par exemple <strong>3-4/40</strong> (exercices 3 et 4, 40 minutes).</p>' +
+        '<p><strong>Règles :</strong> seuls les exercices du code sont modifiables, et leurs réponses repartent de zéro. Si tu quittes la page (autre site, autre appli, écran d\'accueil), tu as <strong>un seul avertissement</strong> : à la 2<sup>e</sup> sortie, ta copie est <strong>verrouillée</strong>. Tout est écrit sur ton PDF.</p>' +
+        '<label for="ev-code">Code</label><input id="ev-code" autocomplete="off" autocapitalize="characters" placeholder="Ex. 3-4/40">',
+        function (b) {
+          var raw = b.querySelector("#ev-code").value.trim().toUpperCase().replace(/\s+/g, ""), e = b.querySelector(".err");
+          var m = raw.match(/^([A-Z0-9,;\-]+)\/(\d{1,3})(MIN)?$/);
+          if (!m) { e.textContent = "Code non reconnu. Exemple : 3-4/40"; return false; }
+          var mins = parseInt(m[2], 10); if (mins < 5 || mins > 240) { e.textContent = "La durée doit être entre 5 et 240 minutes."; return false; }
+          var list;
+          if (m[1] === "TOUT") list = "TOUT";
+          else {
+            list = m[1].split(/[,;\-]+/).filter(Boolean).map(function (x) { return x === "ENTREE" ? "E" : x.replace(/^0+(?=\d)/, ""); });
+            var bad = list.filter(function (x) { return exos.indexOf(x) < 0; });
+            if (!list.length || bad.length) { e.textContent = "Cette fiche n'a pas d'exercice " + (bad[0] || "") + ". Exercices : " + (exos.length ? exos.map(function (x) { return x === "E" ? "E (entrée)" : x; }).join(", ") : "aucun numéro (utilise TOUT)") + "."; return false; }
+          }
+          EV = { code: raw, exos: list, dur: mins, start: Date.now(), exits: [], locked: false, ended: null, reason: "", pdf: false };
+          answers.forEach(function (a) { if (inScope(a)) a._clear(); });
+          saveEv(); saveAll(); apply();
+        }, "Commencer", true);
+    }
+    function finish(reason, locked) {
+      if (!active()) return;
+      EV.ended = Date.now(); EV.reason = reason; if (locked) EV.locked = true;
+      saveAll(); saveEv(); apply();
+    }
+    // sorties de page
+    var leftAt = EV && EV.hiddenAt && active() ? EV.hiddenAt : null;
+    function leave() { if (!active() || leftAt) return; leftAt = Date.now(); EV.hiddenAt = leftAt; saveEv(); }
+    function back() {
+      if (!active() || !leftAt) return;
+      var d = Date.now() - leftAt, t0 = leftAt; leftAt = null; delete EV.hiddenAt;
+      if (d < 2000) { saveEv(); return; }
+      EV.exits.push({ t: t0, d: d }); saveEv();
+      if (EV.exits.length >= 2) {
+        finish("copie verrouillée", true);
+        openDlg("<h2>Copie verrouillée</h2><p>Tu as quitté la page une 2<sup>e</sup> fois (" + dur(d) + "). Tes réponses ne sont plus modifiables. Récupère ton PDF et dépose-le : ton professeur verra les sorties.</p>", null, "J'ai compris");
+      } else {
+        render();
+        openDlg("<h2>⚠ Tu as quitté la page</h2><p>Sortie de " + dur(d) + ". C'est ton <strong>seul avertissement</strong> : à la prochaine sortie, ta copie sera verrouillée. Cette sortie est notée sur ton PDF.</p>", null, "J'ai compris");
+      }
+    }
+    document.addEventListener("visibilitychange", function () { if (document.hidden) leave(); else back(); });
+    window.addEventListener("blur", leave);
+    window.addEventListener("focus", back);
+    window.addEventListener("pagehide", leave);
+    if (leftAt) setTimeout(back, 300); // retour après avoir fermé / rechargé la page
+    setInterval(function () {
+      if (!active()) return;
+      if (Date.now() - EV.start >= EV.dur * 60000) { finish("temps écoulé"); openDlg("<h2>Temps écoulé</h2><p>Tes réponses ne sont plus modifiables. Récupère ton PDF et dépose-le.</p>", null, "OK"); }
+      else if (!leftAt) render();
+    }, 1000);
+    // lien avec le PDF
+    window.__eval = {
+      active: active,
+      beforePdf: function () { if (active()) finish("terminée (PDF créé)"); },
+      afterPdf: function () { if (EV) { EV.pdf = true; saveEv(); render(); } },
+      stamp: function () {
+        if (!EV) return null;
+        var used = Math.min((EV.ended || Date.now()) - EV.start, EV.dur * 60000);
+        var hm = new Date(EV.start).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+        var tot = EV.exits.reduce(function (s, x) { return s + x.d; }, 0);
+        var l1 = "ÉVALUATION " + exoLabel(EV.exos) + " — code " + EV.code + " — début " + hm + " — temps utilisé " + dur(used) + " (prévu " + EV.dur + " min) — sorties de page : " + EV.exits.length + (EV.exits.length ? " (" + dur(tot) + ")" : "");
+        return { line: l1, locked: EV.locked ? "COPIE VERROUILLÉE après " + EV.exits.length + " sorties de page" : "" };
+      }
+    };
+    apply();
+  }
 
   /* ================= Calculatrice ================= */
   var fab = document.querySelector(".fab"), calc = document.querySelector(".calc");
@@ -624,6 +767,8 @@
       fNum.value = saved.num || ""; fNom.value = saved.nom || ""; fPre.value = saved.pre || "";
       if (!classePage) fCla.value = saved.cla || "";
       err.textContent = "";
+      var evn = form.querySelector(".ev-note"); if (evn) evn.remove();
+      if (window.__eval && window.__eval.active()) { evn = el("p", "ev-note"); evn.innerHTML = "<strong>Attention :</strong> créer le PDF termine ton évaluation, tu ne pourras plus modifier tes réponses."; form.insertBefore(evn, form.querySelector(".err")); }
       modal.classList.add("open"); fNum.focus();
     });
     modal.querySelector("[data-cancel]").addEventListener("click", function () { modal.classList.remove("open"); pdfBtn.focus(); });
@@ -638,6 +783,7 @@
       var num = (n < 10 ? "0" : "") + n;
       store("msc:eleve", JSON.stringify({ num: String(n), nom: nom, pre: pre, cla: cla }));
       modal.classList.remove("open");
+      if (window.__eval) window.__eval.beforePdf();
       makePdf({ header: "Élève n° " + num + "  —  " + nom + " " + pre + "  —  " + cla, file: cla + "_" + num + "_" + nom + "_" + pre });
     });
   }
@@ -709,6 +855,7 @@
           slices.push([y, best]); y = best;
         }
         var date = new Date().toLocaleDateString("fr-FR");
+        var stamp = window.__eval ? window.__eval.stamp() : null;
         slices.forEach(function (s, idx) {
           if (idx) pdf.addPage();
           var h = s[1] - s[0];
@@ -716,12 +863,18 @@
           part.getContext("2d").drawImage(r.canvas, 0, s[0], r.canvas.width, h, 0, 0, r.canvas.width, h);
           pdf.addImage(part.toDataURL("image/jpeg", 0.92), "JPEG", mx, mTop, usableW, h / pxPerMm);
           pdf.setFontSize(9); pdf.setTextColor(90);
-          pdf.text(code.header + "   —   " + title + "   —   " + date, mx, 10);
+          pdf.text(pdf.splitTextToSize(code.header + "   —   " + title + "   —   " + date, pageW - 2 * mx)[0], mx, 10);
           pdf.text("Page " + (idx + 1) + " / " + slices.length, pageW - mx, pageH - 7, { align: "right" });
+          if (stamp) {
+            pdf.setTextColor(200, 0, 0); pdf.setFontSize(8.5);
+            pdf.text(pdf.splitTextToSize(stamp.line + (stamp.locked ? "   —   " + stamp.locked : ""), pageW - 2 * mx), mx, 14);
+          }
         });
         restore();
         var fileBase = code.file;
-        pdf.save(fileBase + "_" + slug + ".pdf");
+        var evSuffix = stamp ? "_EVAL" : "";
+        pdf.save(fileBase + "_" + slug + evSuffix + ".pdf");
+        if (window.__eval) window.__eval.afterPdf();
         pdfBtn.removeAttribute("aria-disabled"); pdfBtn.innerHTML = label;
         markSaved("✓ PDF créé : " + fileBase + "_" + slug + ".pdf");
       })
