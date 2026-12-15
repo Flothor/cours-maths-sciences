@@ -17,6 +17,8 @@
   var SPAN_CLASSES = { fr: 1, n: 1, d: 1, sq: 1, rs: 1, rad: 1 };
 
   // Nettoie le contenu sauvegardé : seules nos propres balises sont conservées.
+  var TABLE_CLASSES = { utab: 1, stab: 1 };
+  var TD_CLASSES = { lab: 1, xv: 1, sg: 1, z: 1, sp: 1 };
   function sanitize(html) {
     var tpl = document.createElement("template");
     tpl.innerHTML = html;
@@ -31,6 +33,17 @@
           if (c.className === "fr" || c.className === "sq") keep.setAttribute("contenteditable", "false");
           if (c.className === "n" || c.className === "d" || c.className === "rad") keep.setAttribute("contenteditable", "true");
           if (c.className === "rs") { keep.textContent = "√"; out.appendChild(keep); continue; }
+        } else if (tag === "TABLE" && TABLE_CLASSES[c.className]) {
+          keep = document.createElement("table"); keep.className = c.className;
+          if (c.className === "stab") keep.setAttribute("contenteditable", "false");
+        } else if (tag === "TBODY") { clean(c, out); continue; }
+        else if (tag === "TR" && node.tagName && (node.tagName === "TABLE" || node.tagName === "TBODY")) keep = document.createElement("tr");
+        else if (tag === "TD" && node.tagName === "TR") {
+          keep = document.createElement("td");
+          if (TD_CLASSES[c.className]) keep.className = c.className;
+          var v = c.getAttribute("data-v"); if (v && /^(\+|−|0|‖)?$/.test(v)) { keep.setAttribute("data-v", v); }
+          if (c.className === "xv") keep.setAttribute("contenteditable", "true");
+          if (c.className === "sg" || c.className === "z") { keep.textContent = v || ""; out.appendChild(keep); continue; }
         } else if (tag === "DIV" || tag === "P") { out.appendChild(document.createElement("br")); clean(c, out); continue; }
         if (keep) { clean(c, keep); out.appendChild(keep); } else clean(c, out);
       }
@@ -40,6 +53,65 @@
     var wrap = document.createElement("div"); wrap.appendChild(frag);
     return wrap.innerHTML;
   }
+
+  /* ---------- Tableau de signes (cases cliquables) ---------- */
+  // n = nombre de valeurs remarquables (racines). Ligne x : borne, [intervalle], racine, …, borne.
+  function makeSignTable(label, n) {
+    var t = el("table", "stab"); t.setAttribute("contenteditable", "false");
+    var r1 = el("tr"), r2 = el("tr");
+    var l1 = el("td", "lab"), l2 = el("td", "lab");
+    l1.textContent = "x"; l2.textContent = label || "Signe de f(x)";
+    l2.setAttribute("contenteditable", "true");
+    r1.appendChild(l1); r2.appendChild(l2);
+    function xcell() { var c = el("td", "xv"); c.setAttribute("contenteditable", "true"); return c; }
+    function sp() { return el("td", "sp"); }
+    r1.appendChild(xcell()); r2.appendChild(sp());
+    for (var i = 0; i <= n; i++) {
+      r1.appendChild(sp()); r2.appendChild(el("td", "sg"));
+      if (i < n) { r1.appendChild(xcell()); r2.appendChild(el("td", "z")); }
+    }
+    r1.appendChild(xcell()); r2.appendChild(sp());
+    t.appendChild(r1); t.appendChild(r2);
+    return t;
+  }
+  function stabCount(t) { return t.rows[1].querySelectorAll("td.z").length; }
+  function stabResize(t, delta) {
+    var n = Math.max(0, Math.min(4, stabCount(t) + delta));
+    var lab = t.rows[1].cells[0].textContent;
+    var nt = makeSignTable(lab, n);
+    // on garde ce qui était déjà rempli (bornes, valeurs, signes) autant que possible
+    var ox = t.rows[0].querySelectorAll("td.xv"), nx = nt.rows[0].querySelectorAll("td.xv");
+    nx[0].textContent = ox[0] ? ox[0].textContent : ""; nx[nx.length - 1].textContent = ox.length ? ox[ox.length - 1].textContent : "";
+    for (var i = 1; i < nx.length - 1 && i < ox.length - 1; i++) nx[i].textContent = ox[i].textContent;
+    var os = t.rows[1].querySelectorAll("td.sg"), ns = nt.rows[1].querySelectorAll("td.sg");
+    for (var j = 0; j < ns.length && j < os.length; j++) { ns[j].textContent = os[j].textContent; if (os[j].getAttribute("data-v")) ns[j].setAttribute("data-v", os[j].getAttribute("data-v")); }
+    var oz = t.rows[1].querySelectorAll("td.z"), nz = nt.rows[1].querySelectorAll("td.z");
+    for (var k = 0; k < nz.length && k < oz.length; k++) { nz[k].textContent = oz[k].textContent; if (oz[k].getAttribute("data-v")) nz[k].setAttribute("data-v", oz[k].getAttribute("data-v")); }
+    t.parentNode.replaceChild(nt, t);
+    return nt;
+  }
+  var CYCLE = { sg: ["", "+", "−"], z: ["", "0", "‖"] };
+  // Barre de réglage affichée sous un tableau de signes
+  function stabControls(t) {
+    var c = el("div", "stab-ctl");
+    c.innerHTML = '<span>Valeurs de x :</span><button type="button" data-st="-1" aria-label="Une valeur en moins">−</button><button type="button" data-st="1" aria-label="Une valeur en plus">+</button><span class="stab-help">Clique sur une case pour mettre + ou −, et sur un trait pour mettre 0.</span>';
+    return c;
+  }
+  document.addEventListener("click", function (e) {
+    var cell = e.target.closest ? e.target.closest("table.stab td.sg, table.stab td.z") : null;
+    if (cell) {
+      var cyc = CYCLE[cell.className], cur = cell.getAttribute("data-v") || "";
+      var nv = cyc[(cyc.indexOf(cur) + 1) % cyc.length];
+      cell.setAttribute("data-v", nv); cell.textContent = nv;
+      var host = cell.closest(".ans, .stab-host"); if (host && host._changed) host._changed();
+      return;
+    }
+    var b = e.target.closest ? e.target.closest(".stab-ctl button[data-st]") : null;
+    if (b) {
+      var wrapc = b.closest(".stab-box"); var t = wrapc && wrapc.querySelector("table.stab");
+      if (t) { stabResize(t, parseInt(b.getAttribute("data-st"), 10)); var h = wrapc.closest(".ans, .stab-host"); if (h && h._changed) h._changed(); }
+    }
+  });
 
   var saveTimer = null, saveState = null;
   function markSaved(txt) { if (saveState) saveState.textContent = txt; }
@@ -54,8 +126,14 @@
       ["frac", '<span class="fr-ico"><span>a</span><i></i><span>b</span></span>', "Fraction"],
       ["sub", "x<sub>1</sub>", "Indice"],
       ["sup", "x<sup>2</sup>", "Exposant"],
-      ["sqrt", "√", "Racine carrée"]
+      ["sqrt", "√", "Racine carrée"],
+      ["x", "<i>x</i>", "Inconnue x"],
+      ["y", "<i>y</i>", "Inconnue y"]
     ];
+    if (!box.classList.contains("cell")) {
+      tools.push(["table", '<svg width="22" height="18" viewBox="0 0 22 18" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="1" y="1" width="20" height="16" rx="2"/><path d="M1 7h20M1 12h20M8 1v16M15 1v16"/></svg>', "Insérer un tableau"]);
+      tools.push(["stab", '<span style="font-size:12px;font-weight:600">± tab.</span>', "Insérer un tableau de signes"]);
+    }
     tools.forEach(function (t) {
       var b = el("button", null, t[1]);
       b.type = "button"; b.setAttribute("data-tool", t[0]);
@@ -110,6 +188,28 @@
         var inside = closest(here, kind);
         if (inside) { caretAfter(inside); changed(); return; }
       }
+      if (kind === "x" || kind === "y") {
+        if (!r.collapsed) r.deleteContents();
+        var tx = document.createTextNode(kind); r.insertNode(tx); placeCaret(tx, 1); ed.focus(); changed(); return;
+      }
+      if (kind === "table" || kind === "stab") {
+        var blk;
+        if (kind === "table") {
+          blk = el("table", "utab");
+          for (var i = 0; i < 2; i++) { var tr = el("tr"); for (var j = 0; j < 3; j++) { var td = el("td"); td.appendChild(document.createTextNode(ZW)); tr.appendChild(td); } blk.appendChild(tr); }
+        } else blk = makeSignTable("Signe de f(x)", 2);
+        // le tableau va à la fin de la ligne en cours, sur sa propre ligne (jamais dans un autre tableau)
+        var inT = closest(r.startContainer, "table");
+        if (inT) { r = document.createRange(); r.setStartAfter(inT); }
+        r.collapse(false); var br1 = document.createElement("br");
+        r.insertNode(br1); br1.parentNode.insertBefore(blk, br1.nextSibling);
+        var tail = document.createTextNode(ZW); blk.parentNode.insertBefore(tail, blk.nextSibling);
+        ed.focus();
+        var first = blk.querySelector(kind === "table" ? "td" : "td.xv");
+        var ft = first.firstChild || first.appendChild(document.createTextNode(""));
+        placeCaret(ft, ft.nodeValue.length);
+        showTableTools(); changed(); return;
+      }
       var picked = r.collapsed ? "" : r.toString();
       if (!r.collapsed) r.deleteContents();
       var node, focusIn;
@@ -138,6 +238,42 @@
       placeCaret(t, t.nodeValue.length);
       changed();
     }
+
+    var tbar = el("div", "tab-bar");
+    tbar.innerHTML = '<span>Tableau :</span><button type="button" data-tt="row">+ ligne</button><button type="button" data-tt="col">+ colonne</button><button type="button" data-tt="delrow">− ligne</button><button type="button" data-tt="delcol">− colonne</button><button type="button" data-tt="del">Supprimer</button>';
+    var sbar = el("div", "tab-bar");
+    sbar.innerHTML = '<span>Tableau de signes :</span><button type="button" data-tt="s-1">− valeur</button><button type="button" data-tt="s1">+ valeur</button><button type="button" data-tt="sdel">Supprimer</button><span class="stab-help">Clique sur une case : + ou − ; sur un trait : 0.</span>';
+    box.appendChild(tbar); box.appendChild(sbar);
+    var curTable = null;
+    function showTableTools() {
+      var s0 = window.getSelection(); var node = s0.rangeCount ? s0.anchorNode : null;
+      var t = node ? closest(node, "table") : null;
+      if (!t && lastRange) t = closest(lastRange.startContainer, "table");
+      curTable = t;
+      tbar.style.display = t && t.classList.contains("utab") ? "flex" : "none";
+      sbar.style.display = t && t.classList.contains("stab") ? "flex" : "none";
+    }
+    document.addEventListener("selectionchange", function () { var s1 = window.getSelection(); if (s1.rangeCount && inEd(s1.anchorNode)) showTableTools(); });
+    ed.addEventListener("click", function (e) { var t = e.target.closest && e.target.closest("table"); if (t && inEd(t)) { curTable = t; tbar.style.display = t.classList.contains("utab") ? "flex" : "none"; sbar.style.display = t.classList.contains("stab") ? "flex" : "none"; } });
+    function cellAt() { var s2 = window.getSelection(); var n2 = s2.rangeCount ? s2.anchorNode : (lastRange && lastRange.startContainer); return n2 ? closest(n2, "td") : null; }
+    [tbar, sbar].forEach(function (tb) {
+      tb.addEventListener("pointerdown", function (e) { if (e.target.closest("button")) e.preventDefault(); });
+      tb.addEventListener("mousedown", function (e) { if (e.target.closest("button")) e.preventDefault(); });
+      tb.addEventListener("click", function (e) {
+        var b = e.target.closest("button"); if (!b || !curTable) return;
+        var k = b.getAttribute("data-tt"), t = curTable, td = cellAt();
+        var ri = td ? td.parentNode.rowIndex : t.rows.length - 1, ci = td ? td.cellIndex : t.rows[0].cells.length - 1;
+        function blank() { var c = el("td"); c.appendChild(document.createTextNode(ZW)); return c; }
+        if (k === "row") { var nr = t.insertRow(ri + 1); for (var i = 0; i < t.rows[0].cells.length; i++) nr.appendChild(blank()); }
+        else if (k === "col") { for (var j = 0; j < t.rows.length; j++) { var row = t.rows[j]; row.insertBefore(blank(), row.cells[ci + 1] || null); } }
+        else if (k === "delrow" && t.rows.length > 1) t.deleteRow(ri);
+        else if (k === "delcol" && t.rows[0].cells.length > 1) { for (var m = 0; m < t.rows.length; m++) t.rows[m].deleteCell(Math.min(ci, t.rows[m].cells.length - 1)); }
+        else if (k === "del" || k === "sdel") { t.remove(); curTable = null; tbar.style.display = sbar.style.display = "none"; }
+        else if (k === "s1" || k === "s-1") { curTable = stabResize(t, k === "s1" ? 1 : -1); }
+        changed();
+      });
+    });
+    box._changed = function () { changed(); };
 
     bar.addEventListener("pointerdown", function (e) { if (e.target.closest("button")) e.preventDefault(); });
     bar.addEventListener("mousedown", function (e) { if (e.target.closest("button")) e.preventDefault(); });
@@ -184,9 +320,31 @@
     box._clear = function () { ed.innerHTML = ""; store(KEY + id, null); };
   }
 
+  /* Tableaux de signes des fiches (convertis depuis Word : 2 lignes « x » / « Signe de … ») → tableau cliquable */
+  var stabHosts = [];
+  Array.prototype.forEach.call(document.querySelectorAll(".doc table.data"), function (tb) {
+    if (tb.rows.length !== 2 || tb.rows[0].cells.length < 2) return;
+    var a = tb.rows[0].cells[0].textContent.replace(/\s+/g, " ").trim(), b = tb.rows[1].cells[0].textContent.replace(/\s+/g, " ").trim();
+    if (a !== "x" || !/^Signe de/i.test(b)) return;
+    var cellAns = tb.querySelector(".ans[data-id]"); if (!cellAns) return;
+    var id = "stab-" + cellAns.getAttribute("data-id");
+    var host = el("div", "stab-host"); var boxw = el("div", "stab-box");
+    var saved = load(KEY + id), t = null;
+    if (saved) { var tmp = el("div"); tmp.innerHTML = sanitize(saved); t = tmp.querySelector("table.stab"); }
+    if (!t) t = makeSignTable(b, 2);
+    t.rows[1].cells[0].removeAttribute("contenteditable");
+    boxw.appendChild(t); boxw.appendChild(stabControls(t)); host.appendChild(boxw);
+    var wrap = tb.closest(".tbl-wrap") || tb; wrap.parentNode.replaceChild(host, wrap);
+    boxw.addEventListener("input", function () { host._changed(); });
+    host._changed = function () { markSaved("Enregistrement…"); clearTimeout(saveTimer); saveTimer = setTimeout(function () { saveAll(); markSaved("✓ Enregistré sur cet appareil"); }, 500); };
+    host._save = function () { var tt = boxw.querySelector("table.stab"); var filled = tt.textContent.replace(/​/g, "").replace(b, "").replace(/^x/, "").trim(); store(KEY + id, filled ? tt.outerHTML : null); };
+    host._clear = function () { var tt = boxw.querySelector("table.stab"); var nt = makeSignTable(b, 2); nt.rows[1].cells[0].removeAttribute("contenteditable"); tt.parentNode.replaceChild(nt, tt); store(KEY + id, null); };
+    stabHosts.push(host);
+  });
   var answers = Array.prototype.slice.call(document.querySelectorAll(".ans[data-id]"));
   function saveAll() { answers.forEach(function (a) { a._save && a._save(); }); }
   answers.forEach(setupAnswer);
+  answers = answers.concat(stabHosts);
   window.addEventListener("pagehide", saveAll);
   saveState = document.querySelector(".save-state");
 
@@ -502,7 +660,9 @@
     // largeur fixe pendant la capture (html2canvas mesure l'élément réel)
     var oldW = docEl.style.width, oldMax = docEl.style.maxWidth;
     docEl.style.width = "820px"; docEl.style.maxWidth = "820px";
+    body.classList.add("pdf-capture");
     function restore() {
+      body.classList.remove("pdf-capture");
       blanks.forEach(function (b) { b[0].innerHTML = b[1]; b[0].setAttribute("data-ph", b[2]); });
       docEl.style.width = oldW; docEl.style.maxWidth = oldMax;
     }
@@ -518,7 +678,8 @@
             cdoc.body.classList.add("pdf-mode"); cdoc.body.style.background = "#fff";
             var d = cdoc.querySelector(".doc");
             d.style.border = "0"; d.style.borderRadius = "0";
-            cdoc.querySelectorAll(".ans-bar").forEach(function (b) { b.remove(); });
+            cdoc.querySelectorAll(".ans-bar,.tab-bar,.stab-ctl").forEach(function (b) { b.remove(); });
+            cdoc.querySelectorAll("table.stab td.xv:empty, table.stab td.sg:empty").forEach(function (c) { c.textContent = "\u00A0"; });
             cdoc.querySelectorAll(".ed").forEach(function (e) { e.removeAttribute("data-ph"); e.style.minHeight = "0"; if (!e.textContent.replace(/​/g, "").trim()) e.innerHTML = "<em style=\"color:#9AA1AA\">(pas de réponse)</em>"; });
             var top = d.getBoundingClientRect().top;
             Array.prototype.forEach.call(d.querySelectorAll(":scope > *, .q"), function (b) {

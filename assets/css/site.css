@@ -171,7 +171,7 @@ math{font-size:1.08em}
   .calc{right:12px;bottom:84px}
 }
 @media print{
-  .top,.actions,.fab,.calc,.ans-bar,.modal{display:none!important}
+  .top,.actions,.fab,.calc,.ans-bar,.tab-bar,.stab-ctl,.modal{display:none!important}
   body{background:#fff}
   .doc{border:0;padding:0}
 }
@@ -258,3 +258,32 @@ body:not([data-matiere]){background-color:#F4F5F8;background-image:radial-gradie
 .f-tp{--f-soft:#E2F2EA;--f-ink:#23744E}
 .f-exercices{--f-soft:#FBEFD9;--f-ink:#8A5A0B}
 .f-co-intervention{--f-soft:#ECE7FB;--f-ink:#5B3FA8}
+
+/* Tableaux dans les réponses */
+.ed table.utab{border-collapse:collapse;margin:6px 0}
+.ed table.utab td{border:1.5px solid var(--ink);min-width:56px;height:34px;padding:4px 8px;text-align:center;vertical-align:middle}
+table.stab{border-collapse:collapse;margin:8px 0;font-size:16px;user-select:none;-webkit-user-select:none}
+table.stab td{border-top:1.5px solid var(--ink);border-bottom:1.5px solid var(--ink);height:40px;text-align:center;vertical-align:middle;padding:0 4px}
+table.stab td.lab{border:1.5px solid var(--ink);padding:0 12px;min-width:120px;font-style:normal;white-space:nowrap}
+table.stab tr:first-child td.lab{font-style:italic}
+table.stab td:last-child{border-right:1.5px solid var(--ink)}
+table.stab td.xv{min-width:46px;user-select:text;-webkit-user-select:text;color:var(--ink);background:#FFFDF2;outline:none}
+table.stab td.xv:empty::before{content:"…";color:#B8BEC6}
+table.stab td.sp{min-width:44px}
+table.stab td.sg{min-width:54px;cursor:pointer;font-size:22px;font-weight:700}
+table.stab td.sg:empty::before{content:"+ / −";font-size:12px;font-weight:400;color:#B8BEC6}
+table.stab td.z{width:26px;cursor:pointer;font-weight:700;background:linear-gradient(var(--ink),var(--ink)) center/2px 100% no-repeat;}
+table.stab td.z[data-v="0"],table.stab td.z[data-v="‖"]{background:linear-gradient(var(--ink),var(--ink)) center/2px 100% no-repeat}
+table.stab td.z[data-v="0"]{font-size:18px;text-shadow:0 0 0 #fff}
+table.stab td.z[data-v="0"]{background:linear-gradient(var(--ink) 0 22%,transparent 22% 78%,var(--ink) 78% 100%) center/2px 100% no-repeat}
+table.stab td.z[data-v="‖"]{background:linear-gradient(90deg,transparent 9px,var(--ink) 9px 11px,transparent 11px 15px,var(--ink) 15px 17px,transparent 17px);color:transparent}
+.stab-host{margin:8px 0}
+.stab-box{display:inline-block;max-width:100%;overflow-x:auto}
+.stab-ctl,.tab-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:13px;color:#5B6470;margin-top:4px}
+.tab-bar{display:none;padding:6px;background:#F6F7F9;border-top:1px solid var(--line)}
+.stab-ctl button,.tab-bar button{height:30px;min-width:34px;border:1px solid var(--line2);border-radius:8px;background:#fff;font-size:13px;color:var(--ink);padding:0 8px}
+.stab-help{color:#8A929C;font-size:12px}
+body.pdf-mode table.stab td.xv:empty::before,body.pdf-mode table.stab td.sg:empty::before{content:none}
+body.pdf-capture table.stab td.xv:empty::before,body.pdf-capture table.stab td.sg:empty::before{content:none}
+body.pdf-capture table.stab td.xv{background:none}
+body.pdf-capture .stab-ctl,body.pdf-capture .tab-bar{display:none!important}
