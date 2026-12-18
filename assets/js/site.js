@@ -14,7 +14,7 @@
   /* ================= Zones de réponse ================= */
   var ZW = "​";
   var ALLOWED = { SUB: 1, SUP: 1, BR: 1 };
-  var SPAN_CLASSES = { fr: 1, n: 1, d: 1, sq: 1, rs: 1, rad: 1 };
+  var SPAN_CLASSES = { fr: 1, n: 1, d: 1, sq: 1, rs: 1, rad: 1, var: 1 };
 
   // Nettoie le contenu sauvegardé : seules nos propres balises sont conservées.
   var TABLE_CLASSES = { utab: 1, stab: 1 };
@@ -126,11 +126,11 @@
     bar.setAttribute("aria-label", "Outils d'écriture");
     var tools = [
       ["frac", '<span class="fr-ico"><span>a</span><i></i><span>b</span></span>', "Fraction"],
-      ["sub", "x<sub>1</sub>", "Indice"],
-      ["sup", "x<sup>2</sup>", "Exposant"],
+      ["sub", "U<sub>1</sub>", "Indice (ex. U₁, H₂O)"],
+      ["sup", "10<sup>3</sup>", "Exposant (ex. 10³, x²)"],
       ["sqrt", "√", "Racine carrée"],
-      ["x", "<i>x</i>", "Inconnue x"],
-      ["y", "<i>y</i>", "Inconnue y"]
+      ["x", "<span class=\"var\">\uD835\uDC65</span>", "Inconnue x"],
+      ["y", "<span class=\"var\">\uD835\uDC66</span>", "Inconnue y"]
     ];
     if (!box.classList.contains("cell")) {
       tools.push(["table", '<svg width="22" height="18" viewBox="0 0 22 18" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="1" y="1" width="20" height="16" rx="2"/><path d="M1 7h20M1 12h20M8 1v16M15 1v16"/></svg>', "Insérer un tableau"]);
@@ -192,7 +192,7 @@
       }
       if (kind === "x" || kind === "y") {
         if (!r.collapsed) r.deleteContents();
-        var tx = document.createTextNode(kind); r.insertNode(tx); placeCaret(tx, 1); ed.focus(); changed(); return;
+        var vs = el("span", "var"); vs.textContent = kind === "x" ? "\uD835\uDC65" : "\uD835\uDC66"; r.insertNode(vs); var tx = document.createTextNode(ZW); vs.parentNode.insertBefore(tx, vs.nextSibling); placeCaret(tx, 1); ed.focus(); changed(); return;
       }
       if (kind === "table" || kind === "stab") {
         var blk;

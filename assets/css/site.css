@@ -308,3 +308,7 @@ body.pdf-capture .ans-off{opacity:1}
 .code-box{font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:700;font-size:26px;background:#fff;border:2px solid #1D2330;border-radius:10px;padding:4px 14px;letter-spacing:1px}
 .code-box.sm{font-size:14px;padding:1px 7px;border-width:1.5px;border-radius:6px}
 .code-more{font-size:14px;line-height:2}
+.ans-bar .var{font-family:"Cambria Math","STIX Two Math","Latin Modern Math",serif;font-size:20px}
+.ed{font-variant-ligatures:none}
+.ed .var,.doc .var{font-family:"Cambria Math","STIX Two Math","Latin Modern Math",serif;font-size:1.15em}
+.ans-bar sub,.ans-bar sup{font-size:.72em;font-weight:700}.ans-bar sub{vertical-align:baseline;position:relative;top:.45em}.ans-bar sup{vertical-align:baseline;position:relative;top:-.55em}
