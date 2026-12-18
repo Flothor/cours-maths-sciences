@@ -422,9 +422,13 @@
         };
       } else {
         bar.className = "eval-bar done" + (EV.locked ? " locked" : "");
-        bar.innerHTML = '<strong>' + (EV.locked ? "Copie verrouillée" : "Évaluation terminée") + '</strong><span>' + (EV.locked ? "tu as quitté la page " + nb + " fois" : EV.reason) + '</span><span>Récupère ton PDF puis dépose-le.</span>' + (EV.pdf ? '<button type="button" class="btn ghost ev-quit">Revenir au mode normal</button>' : "");
+        bar.innerHTML = '<strong>' + (EV.locked ? "Copie verrouillée" : "Évaluation terminée") + '</strong><span>' + (EV.locked ? "tu as quitté la page " + nb + " fois" : EV.reason) + '</span><span>Récupère ton PDF puis dépose-le.</span>' + '<button type="button" class="btn ghost ev-quit">Revenir au mode normal</button>';
         var q = bar.querySelector(".ev-quit");
-        if (q) q.onclick = function () { openDlg("<h2>Revenir au mode normal ?</h2><p>Ton PDF d'évaluation est déjà créé. La page redevient modifiable, sans timer.</p>", function () { EV = null; saveEv(); apply(); }, "Oui", true); };
+        if (q) q.onclick = function () {
+          var msg = EV.pdf ? "Ton PDF d'évaluation est déjà créé. La page redevient modifiable, sans timer."
+            : "<strong>Attention : tu n'as pas encore créé ton PDF d'évaluation.</strong> Si tu reviens au mode normal, le tampon « Évaluation » ne sera plus sur ton PDF. Crée d'abord ton PDF si ton professeur te l'a demandé.";
+          openDlg("<h2>Revenir au mode normal ?</h2><p>" + msg + "</p>", function () { EV = null; saveEv(); apply(); }, "Revenir au mode normal", true);
+        };
       }
     }
     function askCode() {
