@@ -196,6 +196,9 @@
     Mg = build();
     if (Mg.err.length || !Mg.curves.length) { body.appendChild(el("p", "gr-help", Mg.curves.length ? "Corrige d'abord : " + Mg.err.join(" • ") : "Écris d'abord une fonction (ou une suite) dans l'onglet Expressions.")); return; }
     var wrap = el("div", "gr-cv-wrap"); cv = el("canvas", "gr-cv"); wrap.appendChild(cv); body.appendChild(wrap);
+    var leg = el("div", "gr-leg", "<span>Légende :</span>");
+    Mg.curves.forEach(function (c) { leg.insertAdjacentHTML("beforeend", '<span><i style="background:' + c.color + '"></i>' + (S.mode === "fct" ? c.label : "(" + c.name + "<sub>n</sub>)") + "</span>"); });
+    wrap.appendChild(leg);
     var info = el("div", "gr-info"); body.appendChild(info);
     var ctl = el("div", "gr-ctl");
     var pad = makePad(function (d) { move(d); });
@@ -348,8 +351,8 @@
         ctx.beginPath(); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); if (isFinite(cy)) { ctx.moveTo(0, Y(cy)); ctx.lineTo(W, Y(cy)); } ctx.stroke(); ctx.setLineDash([]);
         if (isFinite(cy)) { ctx.fillStyle = "#fff"; ctx.strokeStyle = cursor.c.color; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(cx, Y(cy), 6, 0, 7); ctx.fill(); ctx.stroke(); }
         info.innerHTML = S.mode === "suite"
-          ? '<span style="color:' + cursor.c.color + '">●</span> n = <b>' + fmt(cursor.x) + '</b>    ' + cursor.c.name + '<sub>' + fmt(cursor.x) + '</sub> = <b>' + fmt(cy) + "</b>"
-          : '<span style="color:' + cursor.c.color + '">●</span> ' + cursor.c.label + '    x = <b>' + fmt(cursor.x, 6) + '</b>    y = <b>' + fmt(cy, 6) + "</b>";
+          ? 'n = <b>' + fmt(cursor.x) + '</b><span class="gr-sep"></span>' + cursor.c.name + '<sub>' + fmt(cursor.x) + '</sub> = <b>' + fmt(cy) + "</b>"
+          : 'x = <b>' + fmt(cursor.x, 6) + '</b><span class="gr-sep"></span>' + cursor.c.name + '(' + fmt(cursor.x, 6) + ') = <b>' + fmt(cy, 6) + "</b>";
       } else info.innerHTML = '<span class="gr-lab">Touche la courbe ou utilise les flèches pour lire des valeurs. ▲▼ : changer de courbe.</span>';
     }
     draw();

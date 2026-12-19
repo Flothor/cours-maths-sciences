@@ -360,7 +360,7 @@ body.pdf-capture .draw-stage{border-color:transparent}
 .gr-suite{border:1px solid #ECEEF1;border-radius:12px;padding:6px 10px;margin:8px 0}
 .gr-chip{border:1px solid var(--line2);background:#fff;border-radius:999px;padding:5px 12px;font-size:14px;margin:3px 4px 3px 0}
 .gr-chip.on{background:#1D2330;color:#fff;border-color:#1D2330}
-.gr-cv-wrap{width:100%;border:1px solid #E6E8EC;border-radius:10px;overflow:hidden}
+.gr-cv-wrap{position:relative;width:100%;border:1px solid #E6E8EC;border-radius:10px;overflow:hidden}
 .gr-cv{display:block;touch-action:manipulation}
 .gr-info{font-size:15px;margin:8px 2px;min-height:22px}
 .gr-ctl{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
@@ -380,3 +380,7 @@ body.pdf-capture .draw-stage{border-color:transparent}
 @media (max-width:640px){.fab-gr{bottom:84px}.gr{right:8px;bottom:8px;width:calc(100vw - 16px)}}
 @media print{.gr,.fab-gr{display:none!important}}
 body.pdf-capture .gr,body.pdf-capture .fab-gr{display:none!important}
+.gr-leg{position:absolute;top:6px;right:6px;background:rgba(255,255,255,.92);border:1px solid #E6E8EC;border-radius:8px;padding:4px 8px;font-size:13px;display:flex;gap:10px;align-items:center;pointer-events:none}
+.gr-leg span:first-child{color:#6B7380}
+.gr-leg i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle}
+.gr-sep{display:inline-block;width:28px}
