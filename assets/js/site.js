@@ -343,10 +343,77 @@
     host._clear = function () { var tt = boxw.querySelector("table.stab"); var nt = makeSignTable(b, 2); nt.rows[1].cells[0].removeAttribute("contenteditable"); tt.parentNode.replaceChild(nt, tt); store(KEY + id, null); };
     stabHosts.push(host);
   });
+  /* Questions « tracer / dessiner… sur le schéma ci-dessous » → on dessine directement sur l'image */
+  var drawHosts = [];
+  Array.prototype.forEach.call(document.querySelectorAll(".doc .q"), function (q) {
+    var qt = q.querySelector(".q-text"); if (!qt) return;
+    var tx = qt.textContent;
+    if (!/ci-dessous|ci-contre/i.test(tx) || !/\b(trac|dessin|schématis|représent|complét)/i.test(tx)) return;
+    var nx = q.nextElementSibling, img = nx && nx.querySelector("img");
+    if (!img || nx.textContent.trim()) return;
+    var ans = q.querySelector(".ans[data-id]"); if (!ans) return;
+    var id = "draw-" + ans.getAttribute("data-id");
+    var host = el("div", "draw-host"), stage = el("div", "draw-stage"), cv = el("canvas", "draw-cv");
+    var tools = el("div", "draw-tools");
+    tools.innerHTML = '<span>Dessine sur le schéma :</span>' +
+      '<button type="button" data-c="#1F4FA3" class="on" aria-label="Stylo bleu"><i style="background:#1F4FA3"></i></button>' +
+      '<button type="button" data-c="#C62828" aria-label="Stylo rouge"><i style="background:#C62828"></i></button>' +
+      '<button type="button" data-c="#1D2330" aria-label="Stylo noir"><i style="background:#1D2330"></i></button>' +
+      '<button type="button" data-w="toggle" aria-label="Épaisseur">Trait fin</button>' +
+      '<button type="button" data-a="undo">↶ Annuler</button><button type="button" data-a="clear">Tout effacer</button>';
+    var im2 = img.cloneNode(); im2.removeAttribute("style"); im2.className = "draw-img";
+    stage.appendChild(im2); stage.appendChild(cv); host.appendChild(stage); host.appendChild(tools);
+    ans.parentNode.replaceChild(host, ans); nx.remove();
+    var strokes = [], color = "#1F4FA3", wide = false, cur = null, penSeen = false;
+    try { strokes = JSON.parse(load(KEY + id) || "[]"); } catch (x) { strokes = []; }
+    var ctx = cv.getContext("2d");
+    function size() {
+      var r = im2.getBoundingClientRect(); if (!r.width) return;
+      var dpr = Math.min(window.devicePixelRatio || 1, 2);
+      cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr);
+      cv.style.width = r.width + "px"; cv.style.height = r.height + "px";
+      redraw();
+    }
+    function line(st) {
+      var W = cv.width, H = cv.height, pts = st.p; if (!pts.length) return;
+      ctx.strokeStyle = st.c; ctx.lineWidth = (st.w || 2.5) * W / 600; ctx.lineCap = "round"; ctx.lineJoin = "round";
+      ctx.beginPath(); ctx.moveTo(pts[0][0] * W, pts[0][1] * H);
+      if (pts.length === 1) ctx.lineTo(pts[0][0] * W + 0.1, pts[0][1] * H);
+      for (var i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0] * W, pts[i][1] * H);
+      ctx.stroke();
+    }
+    function redraw() { ctx.clearRect(0, 0, cv.width, cv.height); strokes.forEach(line); }
+    function pos(e) { var r = cv.getBoundingClientRect(); return [Math.round((e.clientX - r.left) / r.width * 1000) / 1000, Math.round((e.clientY - r.top) / r.height * 1000) / 1000]; }
+    function locked() { return host.classList.contains("ans-off"); }
+    cv.addEventListener("pointerdown", function (e) {
+      if (locked()) return;
+      if (e.pointerType === "pen") penSeen = true;
+      if (penSeen && e.pointerType === "touch") return; // la paume ne dessine pas quand on utilise un stylet
+      e.preventDefault(); cv.setPointerCapture(e.pointerId);
+      cur = { c: color, w: wide ? 5 : 2.5, p: [pos(e)] }; strokes.push(cur); redraw();
+    });
+    cv.addEventListener("pointermove", function (e) { if (!cur) return; e.preventDefault(); cur.p.push(pos(e)); redraw(); });
+    function up() { if (!cur) return; cur = null; host._changed(); }
+    cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", up);
+    tools.addEventListener("click", function (e) {
+      var b = e.target.closest("button"); if (!b || locked()) return;
+      if (b.dataset.c) { color = b.dataset.c; tools.querySelectorAll("[data-c]").forEach(function (x) { x.classList.toggle("on", x === b); }); }
+      else if (b.dataset.w) { wide = !wide; b.textContent = wide ? "Trait épais" : "Trait fin"; }
+      else if (b.dataset.a === "undo") { strokes.pop(); redraw(); host._changed(); }
+      else if (b.dataset.a === "clear") { strokes = []; redraw(); host._changed(); }
+    });
+    if (im2.complete) size(); else im2.addEventListener("load", size);
+    window.addEventListener("resize", size);
+    host._changed = function () { markSaved("Enregistrement…"); clearTimeout(saveTimer); saveTimer = setTimeout(function () { saveAll(); markSaved("✓ Enregistré sur cet appareil"); }, 400); };
+    host._save = function () { store(KEY + id, strokes.length ? JSON.stringify(strokes) : null); };
+    host._clear = function () { strokes = []; redraw(); store(KEY + id, null); };
+    host._resize = size;
+    drawHosts.push(host);
+  });
   var answers = Array.prototype.slice.call(document.querySelectorAll(".ans[data-id]"));
   function saveAll() { answers.forEach(function (a) { a._save && a._save(); }); }
   answers.forEach(setupAnswer);
-  answers = answers.concat(stabHosts);
+  answers = answers.concat(stabHosts, drawHosts);
   window.addEventListener("pagehide", saveAll);
   saveState = document.querySelector(".save-state");
 
@@ -373,7 +440,7 @@
         var tx = n.textContent.replace(/\s+/g, " ").trim(), m = tx.match(/^Exercice\s+(\d+)/i);
         if (m) cur = m[1]; else if (/^Exercice d.entr/i.test(tx)) cur = "E";
         if ((m || /^Exercice d.entr/i.test(tx)) && exos.indexOf(cur) < 0) exos.push(cur);
-      } else if (n.classList && (n.classList.contains("ans") || n.classList.contains("stab-host")) && !n.closest(".ans .ans")) { n._exo = cur; if (exos.indexOf(cur) < 0) exos.push(cur); }
+      } else if (n.classList && (n.classList.contains("ans") || n.classList.contains("stab-host") || n.classList.contains("draw-host")) && !n.closest(".ans .ans")) { n._exo = cur; if (exos.indexOf(cur) < 0) exos.push(cur); }
     }
     var bar = el("div", "eval-bar");
     docArticle.parentNode.insertBefore(bar, docArticle);
@@ -811,8 +878,10 @@
     var oldW = docEl.style.width, oldMax = docEl.style.maxWidth;
     docEl.style.width = "820px"; docEl.style.maxWidth = "820px";
     body.classList.add("pdf-capture");
+    drawHosts.forEach(function (h) { h._resize(); });
     function restore() {
       body.classList.remove("pdf-capture");
+      setTimeout(function () { drawHosts.forEach(function (h) { h._resize(); }); }, 50);
       blanks.forEach(function (b) { b[0].innerHTML = b[1]; b[0].setAttribute("data-ph", b[2]); });
       docEl.style.width = oldW; docEl.style.maxWidth = oldMax;
     }

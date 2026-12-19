@@ -312,3 +312,17 @@ body.pdf-capture .ans-off{opacity:1}
 .ed{font-variant-ligatures:none}
 .ed .var,.doc .var{font-family:"Cambria Math","STIX Two Math","Latin Modern Math",serif;font-size:1.15em}
 .ans-bar sub,.ans-bar sup{font-size:.72em;font-weight:700}.ans-bar sub{vertical-align:baseline;position:relative;top:.45em}.ans-bar sup{vertical-align:baseline;position:relative;top:-.55em}
+
+/* Dessin sur un schéma */
+.draw-host{margin:8px 0 14px}
+.draw-stage{position:relative;display:inline-block;max-width:100%;border:2px solid #E8D7A8;border-radius:10px;overflow:hidden;background:#fff}
+.draw-img{display:block;max-width:100%;height:auto;user-select:none;-webkit-user-select:none;pointer-events:none}
+.draw-cv{position:absolute;left:0;top:0;touch-action:none;cursor:crosshair}
+.ans-off .draw-cv{cursor:default}
+.draw-tools{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px;font-size:13px;color:#5B6470}
+.draw-tools button{height:34px;min-width:36px;border:1px solid var(--line2);border-radius:8px;background:#fff;font-size:13px;color:var(--ink);padding:0 9px}
+.draw-tools button i{display:inline-block;width:16px;height:16px;border-radius:50%;vertical-align:middle}
+.draw-tools button.on{border:2px solid var(--ink)}
+.ans-off .draw-tools{display:none}
+body.pdf-capture .draw-tools{display:none!important}
+body.pdf-capture .draw-stage{border-color:transparent}
